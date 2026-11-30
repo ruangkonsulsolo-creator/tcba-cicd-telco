@@ -1,0 +1,59 @@
+# Scheduler + CD: ingestion data ke Azure Blob Storage.
+#   - schedule     : tiap 6 jam (00:00, 06:00, 12:00, 18:00 UTC = 07:00, 13:00, 19:00, 01:00 WIB)
+#   - workflow_run : otomatis setelah CI di branch main sukses (misalnya sesudah merge) -> CD
+#   - workflow_dispatch : bisa dijalankan manual dari tab Actions / `gh workflow run ingest.yml`
+name: Ingest terjadwal
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sources:
+        description: "Sumber data (dipisah koma), kosongkan untuk semua"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    name: Ingest ke Azure Blob Storage
+    # Untuk pemicu workflow_run, hanya jalan kalau CI di main sukses dari sebuah push
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AZURE_STORAGE_CONNECTION_STRING: ${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}
+      INGEST_SOURCES: ${{ inputs.sources }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .
+      - name: Cek secret Azure
+        run: |
+          if [ -z "$AZURE_STORAGE_CONNECTION_STRING" ]; then
+            echo "::error::Secret AZURE_STORAGE_CONNECTION_STRING belum dibuat (jalankan scripts/setup_azure.sh)"
+            exit 1
+          fi
+      - name: Jalankan ingestion (${{ github.event_name }})
+        run: |
+          if [ -z "$INGEST_SOURCES" ]; then unset INGEST_SOURCES; fi
+          python -m telco_ingest --target azure

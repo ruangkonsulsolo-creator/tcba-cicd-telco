@@ -1,0 +1,81 @@
+# CI: dijalankan pada setiap push (semua branch) dan setiap pull request ke main.
+# Urutan: lint -> unit test (Python 3.11 & 3.12) -> smoke test pipeline (offline).
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ruff>=0.5"
+      - name: ruff check
+        run: ruff check .
+      - name: ruff format --check
+        run: ruff format --check .
+
+  test:
+    name: Test (Python ${{ matrix.python }})
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: pytest -v --junitxml=pytest-${{ matrix.python }}.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pytest-${{ matrix.python }}
+          path: pytest-${{ matrix.python }}.xml
+
+  smoke:
+    name: Smoke test pipeline (offline)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .
+      - name: Jalankan pipeline dengan data contoh
+        run: python -m telco_ingest --target local --offline --local-dir output
+      - name: Cek lapisan bronze/silver/gold terbentuk
+        run: |
+          test -n "$(find output/bronze -name '*.json')"
+          test -n "$(find output/silver -name '*.parquet')"
+          test -f output/gold/latest.json
+          test -f output/gold/run_log.csv
+          find output -type f | sort
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smoke-output
+          path: output/
