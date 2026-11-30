@@ -27,3 +27,11 @@ USER_AGENT = "Mozilla/5.0 (compatible; telco-ingest/1.0; +https://github.com)"
 # Data store
 CONTAINER = os.getenv("AZURE_CONTAINER", "telco-data")
 CONN_ENV = "AZURE_STORAGE_CONNECTION_STRING"
+
+# Berita emiten (Google News RSS) — ditambahkan di branch feature/berita-sentimen
+NEWS_URL = "https://news.google.com/rss/search"
+NEWS_QUERIES = {
+    "TLKM": '"Telkom Indonesia" OR TLKM',
+    "ISAT": '"Indosat Ooredoo Hutchison" OR ISAT',
+    "EXCL": 'XLSmart OR EXCL OR "XL Axiata"',
+}

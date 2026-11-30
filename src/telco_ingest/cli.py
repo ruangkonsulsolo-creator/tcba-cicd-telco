@@ -8,7 +8,7 @@ import sys
 from . import pipeline
 from .storage import make_store
 
-DEFAULT_SOURCES = "market,fx"
+DEFAULT_SOURCES = "market,fx,news"
 
 
 def summary_markdown(h: dict) -> str:
