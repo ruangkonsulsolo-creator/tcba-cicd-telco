@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "telco-ingest"
-version = "1.0.0"
+version = "1.1.0"
 description = "Pipeline ingestion data emiten telekomunikasi (TLKM, ISAT, EXCL) ke Azure Blob Storage"
 requires-python = ">=3.11"
 dependencies = [

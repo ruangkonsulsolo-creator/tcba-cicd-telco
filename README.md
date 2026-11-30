@@ -10,6 +10,7 @@ telekomunikasi).
 |---|---|---|
 | Yahoo Finance chart API | Harga harian TLKM.JK, ISAT.JK, EXCL.JK, ^JKSE (IHSG) | `sources/market.py` |
 | Frankfurter (data ECB) | Kurs USD/IDR harian | `sources/fx.py` |
+| Google News RSS | Judul berita TLKM, ISAT, EXCL + skor sentimen leksikon | `sources/news.py` |
 
 ## Alur
 
@@ -18,7 +19,7 @@ GitHub Actions (cron tiap 6 jam / setelah CI main sukses / manual)
   └─ python -m telco_ingest --target azure
        ├─ bronze/<sumber>/date=YYYY-MM-DD/*.json      respons API mentah
        ├─ silver/<dataset>/date=YYYY-MM-DD/*.parquet  data bersih (Parquet)
-       └─ gold/latest.json, ringkasan_harga.csv, run_log.csv
+       └─ gold/latest.json, ringkasan_harga.csv, ringkasan_sentimen.csv, run_log.csv
             (Azure Storage account stcicdtelco…, container telco-data)
 ```
 

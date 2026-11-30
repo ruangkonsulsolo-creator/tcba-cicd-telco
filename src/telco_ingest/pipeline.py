@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import transform
-from .sources import fx, market
+from .sources import fx, market, news
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 
@@ -23,11 +23,12 @@ def _offline_fetchers() -> dict[str, Callable]:
     return {
         "market": lambda: {k: load(f"yahoo_{k}.json") for k in ["TLKM", "ISAT", "EXCL", "IHSG"]},
         "fx": lambda: load("frankfurter.json"),
+        "news": lambda: {k: (FIXTURES / f"google_news_{k}.xml").read_text() for k in ["TLKM", "ISAT", "EXCL"]},
     }
 
 
 def _online_fetchers() -> dict[str, Callable]:
-    return {"market": market.fetch_all, "fx": fx.fetch_raw}
+    return {"market": market.fetch_all, "fx": fx.fetch_raw, "news": news.fetch_all}
 
 
 def run(store, sources: list[str], offline: bool = False, now: datetime | None = None) -> dict:
@@ -99,8 +100,23 @@ def run(store, sources: list[str], offline: bool = False, now: datetime | None =
 
 
 def _extra_sources(store, sources, fetchers, day, run_id, hasil, gold, put):
-    """Tempat sumber tambahan (diisi di branch fitur)."""
-    return None
+    """Sumber ke-3: berita emiten (Google News RSS) + skor sentimen."""
+    if "news" not in sources:
+        return
+    try:
+        raws = fetchers["news"]()
+        frames = []
+        for kode, xml_text in raws.items():
+            put(f"bronze/google_news/date={day}/{kode}_{run_id}.xml", xml_text.encode("utf-8"))
+            frames.append(news.parse(xml_text, kode))
+        berita = pd.concat(frames, ignore_index=True)
+        put(f"silver/news_scored/date={day}/{run_id}.parquet", transform.to_parquet_bytes(berita))
+        ring = news.ringkasan(berita)
+        put("gold/ringkasan_sentimen.csv", ring.to_csv(index=False).encode())
+        gold["sentimen"] = ring.to_dict(orient="records")
+        hasil["sumber"]["news"] = {"status": "ok", "baris": len(berita)}
+    except Exception as e:
+        hasil["sumber"]["news"] = {"status": "gagal", "error": str(e)[:300]}
 
 
 def _trigger() -> str:
